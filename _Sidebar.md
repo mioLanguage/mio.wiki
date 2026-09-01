@@ -1,9 +1,19 @@
 ## 导航
 
-- [[Home|Home]]
-- [[语言简介|Introduction]]
-- [[使用文档|Usage]]
-- [[开发文档|Development]]
+- [[Home|首页]]
+- [[Introduction|语言简介]]
+- [[Tutorial|教程]]
+- [[Usage|使用文档]]
+
+## 参考
+
+- [[LanguageReference|语言参考]]
+- [[LibraryReference|标准库参考]]
+
+## 开发
+
+- [[Development|开发文档]]
+- [[FAQ|常见问题]]
 
 ## 快速链接
 

@@ -1,5 +1,7 @@
 # 使用文档
 
+本文介绍 mio 编译器的安装与使用。阅读本文前建议先通读 [语言简介](Introduction)。
+
 ## 安装
 
 ### 下载预编译二进制文件
@@ -17,11 +19,20 @@
 g++ -std=c++17 -o mioc src/main.cpp -lLLVM
 ```
 
+Windows 下也可以使用 `src/build.ps1` 脚本构建。
+
 ## 命令行选项
 
 ```bash
-mioc <input.mio> [选项]
+mioc <input...> [选项]
 ```
+
+**输入文件**可以是：
+
+- `.mio` — mio 源文件（编译）
+- `.o` / `.lib` — 目标文件或库（直接链接）
+- `.ll` — LLVM IR（先汇编为对象再链接）
+- `.s` — 汇编代码（先汇编为对象再链接）
 
 | 选项 | 说明 |
 |------|------|
@@ -29,15 +40,16 @@ mioc <input.mio> [选项]
 | `-S` | 生成汇编文件（.s）|
 | `-c` | 仅编译为目标文件（.o），不链接 |
 | `-I <path>` | 添加头文件搜索路径 |
-| `-D <macro>` | 定义宏（如 `-D DEBUG` 或 `-D VERSION=2`）|
-| `-l <lib>` | 链接库（如 `-lstdmio -lm`），默认链接 stdmio 和 m |
+| `-D <macro>[=<value>]` | 定义宏（如 `-D DEBUG` 或 `-D VERSION=2`）|
+| `-l <lib>` | 链接库（如 `-lstdmio -lm`）|
 | `-static` | 静态链接（无 DLL 依赖）|
 | `-O0` | 不优化 |
 | `-O1` | 基本优化 |
-| `-O2` | 标准优化（--release 默认）|
+| `-O2` | 标准优化（`--release` 默认）|
 | `-O3` | 激进优化 |
-| `--release` | 发布模式（启用 -O2 和缓存）|
+| `--release` | 发布模式（启用 `-O2` 和缓存）|
 | `-v` / `--version` | 显示版本信息 |
+| `-h` / `--help` | 显示帮助信息 |
 
 ## 使用示例
 
@@ -65,6 +77,18 @@ mioc hello.mio -S
 
 # 生成目标文件（不链接）
 mioc hello.mio -c
+```
+
+### 多文件编译
+
+多个 `.mio` 源文件会被分别编译为目标文件，再统一链接为一个可执行文件：
+
+```bash
+# 将 a.mio 和 b.mio 编译并链接为 a.exe
+mioc a.mio b.mio
+
+# 与已有的目标文件、库一起链接
+mioc main.mio libfoo.o -o app.exe
 ```
 
 ### 优化和发布
@@ -102,7 +126,7 @@ mioc hello.mio -lmylib
 | `.ll` | LLVM IR |
 | `.s` | 汇编代码 |
 | `.o` | 目标文件 |
-| `.exe`（Windows）/ 无扩展名（Linux）| 可执行文件 |
+| `.exe` | 可执行文件 |
 
 ## 缓存机制
 
@@ -121,9 +145,12 @@ mioc hello.mio --release
 
 ### 默认链接
 
-默认情况下，编译器自动链接以下库：
-- `stdmio` — mio 标准库
-- `m` — 数学库
+编译器按平台自动链接运行时库：
+
+- **Windows**：MSVC CRT 运行时（`libcmt`、`libvcruntime`、`ucrt` 等）以及 `kernel32` 等系统库
+- **所有平台**：`compiler_rt.builtins`（编译器内置运行时）
+
+其余库需要显式使用 `-l` 指定。
 
 ### 库搜索路径
 
@@ -139,22 +166,24 @@ mioc hello.mio --release
 1. `<compiler_dir>/lib/lib<name>.a`
 2. `<compiler_dir>/../lib/lib<name>.a`
 
+其中 `<compiler_dir>` 是 `mioc` 可执行文件所在目录。
+
 ### 标准库位置
 
-编译器会自动搜索 `include/` 目录中的标准库文件（`stdio.mio`、`string.mio` 等）。
+编译器会查找 `mioc` 可执行文件附近的 `include/` 目录（或 `../include/`），其中的标准库文件（`stdio.mio`、`string.mio`、`stdlib.mio`、`math.mio`、`clib.mio`、`std.mio`）会自动加入头文件搜索路径，因此 `import "std";` 等语句无需额外配置。
 
 ## 平台支持
 
 | 平台 | 可执行格式 | 库格式 |
 |------|-----------|--------|
 | Windows | `.exe` | `.lib` |
-| Linux | 无扩展名 | `.a` |
-| macOS | 无扩展名 | `.a` |
+| Linux | `.exe` | `.a` |
+| macOS | `.exe` | `.a` |
 
 ## Hello World
 
 ```mio
-import stdio;
+import "stdio";
 
 i32 main() {
     printf("Hello, mio!\n");
