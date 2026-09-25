@@ -533,7 +533,9 @@ i32 main() {
 }
 ```
 
-类默认是引用语义：`var b = a;` 使 `b` 与 `a` 引用同一个对象，而不是复制。
+~类默认是引用语义：`var b = a;` 使 `b` 与 `a` 引用同一个对象，而不是复制。~
+
+好吧修复了，是默认浅拷贝。
 
 ### 8.2 访问控制
 
@@ -613,7 +615,8 @@ i32 main() {
 ```
 
 > [!NOTE]
-> 当前版本（2026-08）子类方法内部暂不能直接读写基类字段（`this.name` 会报 `field not found`），请通过基类构造函数完成初始化，子类只使用自己的成员与基类的 `virtual` 方法。
+> ~当前版本（2026-08）子类方法内部暂不能直接读写基类字段（`this.name` 会报 `field not found`），请通过基类构造函数完成初始化，子类只使用自己的成员与基类的 `virtual` 方法。~
+已修复。
 
 ### 9.2 虚函数与重写
 
@@ -719,7 +722,8 @@ i32 main() {
 ## 11. 模板
 
 > [!WARNING]
-> 当前版本（2026-08）模板实例化存在已知问题：模板**定义**可以正常编译，但模板调用和模板类实例化暂不可用。本节示例展示定义语法，调用形式以文字说明。
+> ~当前版本（2026-08）模板实例化存在已知问题：模板**定义**可以正常编译，但模板调用和模板类实例化暂不可用。本节示例展示定义语法，调用形式以文字说明。~
+已修复。
 
 ### 11.1 函数模板
 
@@ -820,28 +824,33 @@ i32 main() {
 
 ### 13.1 定义宏
 
-`macro 名称;` 定义一个宏。宏没有值，只表示"已定义"：
+`@macro 名称;` 定义一个宏。宏有一个 64 位值：
 
 ```mio
-macro DEBUG;
+@macro DEBUG;
+@macro VERSION=1;
 ```
 
-命令行 `-D DEBUG` 的效果与在文件顶部写 `macro DEBUG;` 相同。
+命令行 `-D DEBUG[=x]` 的效果与在文件顶部写 `@macro DEBUG;` 相同。
 
 ### 13.2 条件编译
 
-`@if`、`@elif`、`@else`、`@end` 根据宏是否定义决定哪些代码参与编译，既可用于文件顶层，也可用于函数内部：
+`@if`、`@elif`、`@else`、`@end` 根据宏是否定义决定哪些代码参与编译，可以在任何地方，由词法分析处理：
 
 ```mio
 import "stdio";
 
-macro DEBUG;
+@macro DEBUG;
 
 i32 main() {
     @if DEBUG
         printf("DEBUG\n");
     @elif RELEASE
         printf("RELEASE\n");
+    @elif VERSION<20260924
+		printf("OLD\n");
+	@elif VERSION>=20260924
+        printf("NEW\n");
     @else
         printf("UNKNOWN\n");
     @end
@@ -857,7 +866,7 @@ i32 main() {
 
 ```mio
 @if !STDIO
-macro STDIO;
+@macro STDIO;
 # ... 声明
 @end
 ```
