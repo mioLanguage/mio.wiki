@@ -11,7 +11,7 @@ mio 是一种编译型系统编程语言，基于 LLVM 后端生成原生可执�
 ## 参考
 
 - [语言参考](LanguageReference) — 词法、类型系统、表达式、语句的正式定义
-- [标准库参考](LibraryReference) — stdio、string、stdlib、math、clib、std 模块
+- [标准库参考](LibraryReference) — stdio、string、stdlib、math、clib、std、stl 模块
 
 ## 社区与开发
 

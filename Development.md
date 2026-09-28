@@ -26,7 +26,9 @@ mio/
 │   ├── stdlib.mio
 │   ├── math.mio
 │   ├── clib.mio
-│   └── std.mio
+│   ├── std.mio
+│   ├── stl.mio         # 容器与算法扩展库（命名空间 stl）
+│   └── windows.mio     # windows.h 的 mio 翻译（实验性）
 └── lib/                # 预编译库（发布时随编译器分发）
     └── windows/
         └── *.lib
@@ -51,7 +53,7 @@ PS：提供单 Token 预读（`next()` / `peek()`）。
 - 识别数字：十进制、十六进制（`0x`）、浮点数（含小数点）
 - 字符串与字符字面量，支持转义：`\n` `\t` `\r` `\\` `\"` `\'` `\0`
 - 运算符：所有复合赋值、`&&` `||` `<<` `>>` `->` `::` `...` `$` 等
-- `@` 指令：`@if` `@elif` `@else` `@end`，未知指令产生错误 Token
+- `@` 指令：`@macro` `@if` `@elif` `@else` `@end`，在词法层处理（内部 Token 类型 `IK_AT_*`），未知指令产生错误 Token
 - `is_template_instantiation()`：预读判断 `标识符 $ 类型 $ (` 是否为模板显式实例化调用。
 
 **关键字表：**
@@ -60,10 +62,12 @@ PS：提供单 Token 预读（`next()` / `peek()`）。
 import, extern, var, const, if, else, while, for,
 break, continue, goto, return, enum, union, class,
 namespace, public, private, protected, virtual, override,
-static, operator, true, false, this, macro, template,
+static, operator, true, false, this, template,
 typename, sizeof,
 i8..i128, u8..u128, usize, isize, f32, f64, bool, char, void
 ```
+
+`macro` 已不是关键字（`@macro` 取而代之），`typename` 既是模板参数的标记，也是类型别名声明（`typename 别名 = 类型;`）的关键字。
 
 ### 2. 类型系统（Types）
 
@@ -98,11 +102,11 @@ class MioType {
 | 分类 | 节点类型 |
 |------|----------|
 | 程序 | PROGRAM, IMPORT, NAMESPACE_IMPORT |
-| 声明 | VAR_DECL, CONST_DECL, FUNC_DEF |
+| 声明 | VAR_DECL, CONST_DECL, FUNC_DEF, TYPE_ALIAS |
 | 类型定义 | CLASS_DEF, ENUM_DEF, UNION_DEF, NAMESPACE_DEF |
 | 语句 | BLOCK, IF_STMT, WHILE_STMT, FOR_STMT, BREAK_STMT, CONTINUE_STMT, GOTO_STMT, LABEL_STMT, RETURN_STMT, EXPR_STMT |
-| 表达式 | BINARY_EXPR, UNARY_EXPR, CALL_EXPR, INDEX_EXPR, MEMBER_EXPR, IDENT_EXPR, INT_LIT, FLOAT_LIT, STRING_LIT, BOOL_LIT, CHAR_LIT, ARRAY_LIT, CAST_EXPR, ASSIGN_EXPR, SIZEOF_EXPR |
-| 高级 | MACRO_DEF, TEMPLATE_DEF |
+| 表达式 | BINARY_EXPR, UNARY_EXPR, CALL_EXPR, INDEX_EXPR, MEMBER_EXPR, IDENT_EXPR, INT_LIT, FLOAT_LIT, STRING_LIT, BOOL_LIT, CHAR_LIT, ARRAY_LIT, CAST_EXPR, ASSIGN_EXPR, SIZEOF_EXPR, LITERAL_OP_EXPR |
+| 高级 | TEMPLATE_DEF |
 
 **辅助结构：**
 
@@ -132,7 +136,7 @@ class MioType {
 10. 加减法 `+` `-`
 11. 乘除模 `*` `/` `%`
 12. 一元运算符 `-` `!` `~` `*` `&`（含引用类型）
-13. 后缀（调用 `()`、下标 `[]`、成员 `.` / `->`、模板实例化 `$...$(...)`）
+13. 后缀（调用 `()`、下标 `[]`、成员 `.` / `->`、模板实例化 `$...$(...)`、字面量后缀 `5km`）
 14. 主表达式（字面量、标识符、括号、数组、转换、sizeof）
 
 注：
@@ -142,7 +146,7 @@ class MioType {
 - 不以分号结尾的表达式语句构成隐式返回
 - `goto` 目标标签形如 `:标签名`
 - `class` 支持访问控制段、字段默认值、构造函数初始化列表、`virtual` / `override` / `static` 方法、纯虚函数（`= 0`）、嵌套类
-- 运算符重载方法名形如 `operator+`、`operator[]`。
+- 运算符重载方法名形如 `operator+`、`operator[]`、`operator()`，字面量运算符形如 `operator""后缀`。
 
 **导入解析：**
 
@@ -153,9 +157,9 @@ class MioType {
 
 **宏与条件编译：**
 
-- `macro 名称;` 定义宏，命令行 `-D 名称` 在解析前注入
-- `@if` / `@elif` / `@else` / `@end` 在 Token 层面选择代码块，支持 `!` 取反
-- 未选中分支直接跳过 Token，不参与语法分析（其中的语法错误不会报出）。
+- `@macro 名称 [值]` 定义宏（默认值 1），命令行 `-D 名称[=值]` 在词法分析前注入；宏表为 `unordered_map<string,int>`，全编译单元共享
+- `@if` / `@elif` / `@else` / `@end` 在 Token 层面选择代码块，条件是一个整数表达式（由 `tokenize_pp_expr` / `eval_pp_*` 递归下降求值，未定义宏按 0 处理）
+- 未选中分支直接跳过 Token，不参与语法分析（其中的语法错误不会报出）
 
 **模板解析：**
 
@@ -170,10 +174,13 @@ class MioType {
 
 - **符号表**：函数、变量、类型的声明与引用解析，`::` 全局与命名空间限定
 - **类型检查**：赋值兼容性、运算符操作数检查、函数调用实参匹配
-- **模板实例化**：按实参组合实例化函数模板和类模板，生成特化版本并记录名称
+- **类型别名**：`typeAliases` 表（`namespace::别名`、`类名::别名`），在裸名称位置展开别名并检测循环别名
+- **函数指针**：`checkFuncPtrCall` 校验参数个数 / 类型与默认参数、变参规则，调用结果类型取函数类型的返回类型
+- **模板实例化**：按实参组合实例化函数模板和类模板，生成特化版本并记录名称；值参数通过表达式替换（`exprSubst`）写入实例
 - **数组字面量**：元素类型取首元素，推导 `T[N]`
 - **sizeof**：结果类型为 `usize`
-- **隐式返回检查**：非 void 函数体末尾必须存在可推导的返回值表达式。
+- **隐式返回检查**：非 void 函数体末尾必须存在可推导的返回值表达式
+- **语句检查**：`loopDepth` 保证 `break` / `continue` 只在循环内出现，标签按函数收集并检查 `goto` 目标。
 
 ### 6. 代码生成（CodeGen）
 
@@ -202,6 +209,7 @@ class MioType {
 | class | struct type |
 | enum | i32 |
 | union | struct type |
+| `(参数,...)返回类型`（函数类型）| pointer（调用时经函数指针间接调用）|
 
 **代码生成流程：**
 
@@ -222,6 +230,7 @@ class MioType {
 
 - 命名空间成员：`namespace::name`
 - 全局变量访问：`::name`
+- 类方法：`类名::方法名`（构造函数按参数签名继续拼接，运算符附带参数类型）
 - 模板实例化：`name_Type1_Type2_...`
 
 **缓存机制：**

@@ -25,6 +25,8 @@ import "clib";     # 标准流与常量
 | `math` | `math.mio` | 数学函数与数值工具 |
 | `clib` | `clib.mio` | 标准流、常用常量 |
 | `std` | `std.mio` | 算法、容器、工具（命名空间 `std`）|
+| `stl` | `stl.mio` | 容器与算法扩展库（命名空间 `stl`）|
+| `windows` | `windows.mio` | `windows.h` 的 mio 翻译（实验性，见 [第 8 节](#8-windows实验性)）|
 
 ## 1. stdio — 标准输入输出
 
@@ -168,7 +170,7 @@ import "clib";     # 标准流与常量
 | `T clamp(x: T, lo: T, hi: T)` | 限制在 [lo, hi] 区间 |
 
 > [!NOTE]
-> 这些是模板函数。当前版本（2026-08）模板调用存在已知问题，暂不能直接调用，参见[常见问题](FAQ)。
+> 这些是模板函数，调用时由实参自动推导 `T`（如 `max(3, 5)` 推导 `T = i32`）。
 
 ### 4.3 数值算法
 
@@ -209,7 +211,7 @@ import "clib";     # 标准流与常量
 `std.mio` 依赖并导入 `stdlib`、`string`、`stdio`、`clib`，因此 `import "std";` 即可获得全部基础声明。所有内容位于命名空间 `std` 内。
 
 > [!NOTE]
-> 6.1–6.5 的通用工具与算法、6.7 起的容器类（`vector`、`optional`、`Map`、`SharedPtr` 等）大多是模板。当前版本（2026-08）模板函数调用和模板类实例化存在已知问题，不能直接使用，参见[常见问题](FAQ)。可用的是非模板类 `std::string`（6.6）与 `std::Range`（6.14）。
+> 6.1–6.5 的通用工具与算法、6.7 起的容器类（`vector`、`optional`、`Map`、`SharedPtr` 等）大多是模板，调用 / 实例化时按实参推导模板参数（如 `std::sort(&arr[0], 5)` 推导 `T = i32`；类模板写作 `std::vector$i32$`）。
 
 ### 6.1 通用工具
 
@@ -295,7 +297,7 @@ import "clib";     # 标准流与常量
 | `void operator+=(s: *char / other: string)` | 追加 |
 | `i32 operator== / != / < / > / <= / >=` | 比较 |
 | `char operator[](idx: u64)` | 字符访问（越界返回 `\0`）|
-| `string operator=(other: string)` | 赋值（深拷贝）|
+| `&string operator=(other: string)` | 赋值（深拷贝），返回自身引用 |
 | `*char c_str()` | 底层 C 字符串 |
 | `u64 size()` | 长度 |
 | `i32 empty()` | 是否为空 |
@@ -437,3 +439,89 @@ i32 main() {
 ### 6.18 make_pair
 
 `void make_pair(first: *T, second: *U, out_first: *T, out_second: *U)` — 将两个值写入输出参数，用于模拟 pair 构造。
+
+## 7. stl — 容器与算法扩展库
+
+`import "stl";` 引入命名空间 `stl`（`stl.mio` 内部会先 `import "std"`）。这个库是 3.7.36 新增的扩展库：容器大多以类模板定义，使用时写 `stl::容器名$类型$`（如 `stl::Deque$i32$`）。
+
+> [!WARNING]
+> `stl` 仍在完善中。`HashSet`、`HashMap` 等疑似有问题。
+
+### 7.1 pair
+
+`pair$T,U$`：构造 `pair(f, s)`，字段 `first`、`second`，支持 `==`、`!=`、`<` 比较。
+
+### 7.2 函数对象（仿函数）
+
+| 类 | 说明 |
+|----|------|
+| `less$T$` / `greater$T$` | 小于 / 大于比较 |
+| `equal_to$T$` / `not_equal_to$T$` | 相等 / 不等比较 |
+| `plus$T$` / `minus$T$` / `multiplies$T$` / `divides$T$` / `modulus$T$` | 四则与取模 |
+| `negate$T$` | 取负 |
+
+这些类都重载了 `operator()`，可以像函数一样调用：`var lt: stl::less$i32$ = stl::less$i32$(); lt(1, 2);`
+
+### 7.3 容器
+
+| 容器 | 说明 |
+|------|------|
+| `Deque$T$` | 双端队列：`push_front` `push_back` `pop_front` `pop_back` `front` `back` `get` `set` `operator[]` `size` `empty` `clear` `reserve` |
+| `PriorityQueue$T, is_max:i32=1$` | 优先队列，默认大顶堆（`is_max` 传 0 得到小顶堆）：`push` `top` `pop` `reserve` `size` `empty` |
+| `Counter$T$` | 计数器：`inc` `add` `dec` `get` `clear` `size` `empty` |
+| `UniquePtr$T$` | 独占所有权指针：`get` `raw_ptr` `is_null` |
+| `BitSet`（非模板）| 位集，构造时给位数：`set` `reset` `flip` `test` `size` `all` `any` `none` `count` `clear` |
+| `DSU`（非模板）| 并查集，构造时给元素个数：`find` `unite` `connected` `set_size` `set_count` |
+
+### 7.4 StringView 与字符串工具
+
+`StringView` 是非拥有的字符串视图（非模板类）：4 种构造（空、`*char`、`*char` + 长度、`std::string`），成员 `operator[]` `size` `empty` `c_str` `data_ptr` `compare` `starts_with` `ends_with` `substr` `find`，以及 `==` `!=` `<` `>` 比较。
+
+| 函数 | 说明 |
+|------|------|
+| `u64 hash(data: *char, len: u64)` | FNV-1a 哈希 |
+| `i32 str_starts_with(s: *char, prefix: *char)` / `i32 str_ends_with(s: *char, suffix: *char)` | 前缀 / 后缀判断 |
+| `i64 str_index_of(s: *char, ch: char)` / `i64 str_last_index_of(s: *char, ch: char)` | 查找字符，未找到返回 -1 |
+| `i32 char_is_digit / alpha / alnum / space / upper / lower(ch: char)` | 字符分类 |
+| `char char_to_upper(ch: char)` / `char char_to_lower(ch: char)` | 大小写转换 |
+
+### 7.5 算法（以指针 + 长度操作数组）
+
+| 函数 | 说明 |
+|------|------|
+| `void merge_sort(ptr: *T, n: u64)` / `void merge(left: *T, left_n: u64, right: *T, right_n: u64, out: *T)` | 归并排序 |
+| `void partial_sort(ptr: *T, n: u64, k: u64)` / `void stable_sort(ptr: *T, n: u64)` | 部分排序 / 稳定排序 |
+| `u64 set_union / set_intersection / set_difference / set_symmetric_difference(a: *T, na: u64, b: *T, nb: u64, out: *T)` | 集合运算，返回结果长度 |
+| `void partial_sum(src: *T, dst: *T, n: u64)` / `void adjacent_difference(src: *T, dst: *T, n: u64)` | 前缀和 / 相邻差 |
+| `T inner_product(a: *T, b: *T, n: u64, init: T)` | 内积 |
+| `i64 min_element(ptr: *T, n: u64)` / `i64 max_element(ptr: *T, n: u64)` | 最值下标 |
+| `i32 equal(a: *T, na: u64, b: *T, nb: u64)` / `i32 lexicographical_compare(a: *T, na: u64, b: *T, nb: u64)` | 序列比较 |
+| `u64 copy_if(src: *T, dst: *T, n: u64, pred: T)` / `u64 remove_if(ptr: *T, n: u64, val: T)` | 条件复制 / 删除，返回新长度 |
+| `void shift_left(ptr: *T, n: u64, k: u64)` / `void shift_right(ptr: *T, n: u64, k: u64)` / `void generate(ptr: *T, n: u64, val: T)` | 平移 / 填充 |
+| `void make_heap` `void push_heap` `void pop_heap` `void sort_heap` `i32 is_heap` 及 `sift_up_heap` / `sift_down_heap` | 堆操作 |
+
+### 7.6 Random — 随机数
+
+| 成员 | 说明 |
+|------|------|
+| `Random()` / `Random(seed_val: u64)` | 构造（默认种子）/ 指定种子 |
+| `void seed(s: u64)` | 重新设置种子 |
+| `u64 next_u64()` / `u32 next_u32()` / `i32 next_i32()` / `i64 next_i64()` / `f64 next_f64()` | 生成随机数 |
+| `f64 next_f64_range(lo: f64, hi: f64)` / `i32 next_i32_range(lo: i32, hi: i32)` | 指定区间的随机数 |
+
+```mio
+import "stl";
+
+i32 main() {
+    var r: stl::Random = stl::Random(42);
+    printf("%d\n", r.next_i32_range(1, 100));
+    return 0;
+}
+```
+
+## 8. windows（实验性）
+
+`windows.mio`（约 29 万行）是 `windows.h` 的 mio 翻译版，包含大量 Windows API 的枚举、结构体与 `extern` 函数声明，用于在 mio 中直接调用 Win32 API。
+
+> [!WARNING]
+> 该模块**仍在测试中，当前不保证能正常编译使用**，请不要在项目里 `import "windows";`。相关进展见 [常见问题](FAQ) 与 GitHub 仓库。

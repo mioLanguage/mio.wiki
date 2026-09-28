@@ -40,7 +40,7 @@ mioc <input...> [选项]
 | `-S` | 生成汇编文件（.s）|
 | `-c` | 仅编译为目标文件（.o），不链接 |
 | `-I <path>` | 添加头文件搜索路径 |
-| `-D <macro>[=<value>]` | 定义宏（如 `-D DEBUG` 或 `-D VERSION=2`）|
+| `-D <macro>[=<value>]` | 定义宏，值为整数（如 `-D DEBUG` 或 `-D VERSION=20260928`）|
 | `-l <lib>` | 链接库（如 `-lstdmio -lm`）|
 | `-static` | 静态链接（无 DLL 依赖）|
 | `-O0` | 不优化 |
@@ -170,7 +170,7 @@ mioc hello.mio --release
 
 ### 标准库位置
 
-编译器会查找 `mioc` 可执行文件附近的 `include/` 目录（或 `../include/`），其中的标准库文件（`stdio.mio`、`string.mio`、`stdlib.mio`、`math.mio`、`clib.mio`、`std.mio`）会自动加入头文件搜索路径，因此 `import "std";` 等语句无需额外配置。
+编译器会查找 `mioc` 可执行文件附近的 `include/` 目录（或 `../include/`），其中的标准库文件（`stdio.mio`、`string.mio`、`stdlib.mio`、`math.mio`、`clib.mio`、`std.mio`、`stl.mio`、`windows.mio`）会自动加入头文件搜索路径，因此 `import "std";` 等语句无需额外配置。
 
 ## 平台支持
 

@@ -71,9 +71,35 @@ i32 add(a: i32, b: i32) {
 
 与 `return a + b;` 等价。忘记加分号可能让函数意外"多返回一个值"，因此要注意区分：以分号结尾的表达式只是表达式语句。
 
-### 类为什么是引用语义？
+### 类拷贝还是引用？
 
-`class` 的对象通过指针操作：`var b = a;` 使 `b` 与 `a` 指向同一个对象。这与 C++ 的引用语义一致，避免了大对象复制开销，也让 vtable 指针 等的实现更自然。
+`class` 的赋值与传参默认按值**浅拷贝**：`var b = a;` 复制 `a` 的字段值，修改 `b` 的字段不会影响 `a`；但字段中的指针只是复制了地址，两个对象仍共享同一块内存。
+
+在方法内部 `this` 是指向当前对象的指针：`this.字段` 可以直接用，要整体赋值或比较整个对象时写 `*this`（例如 `*this = other;`）
+
+### 函数指针怎么写？
+
+函数类型写成 `(参数类型,...)返回类型`：
+
+```mio
+var f: (i32,i32)i32 = add;   # 声明函数指针
+f(1, 2);                     # 直接调用
+(i32,i32)i32 pick();         # 返回函数指针的函数
+void apply(f: (i32)i32);     # 函数指针作为参数
+```
+
+函数类型不能再用 `*`、`&` 修饰，也不能作为数组元素。详见[语言参考 5.3](LanguageReference#53-函数指针)。
+
+### 类型别名（typedef）怎么写？
+
+用 `typename 别名 = 类型;`，相当于 C++ 的 `typedef`：
+
+```mio
+typename Byte = u8;
+typename BinOp = (i32,i32)i32;
+```
+
+别名可以写在文件顶层、命名空间、类里（用 `类名::别名`）或函数里，同一文件内可以先使用后定义。详见[语言参考 3.6](LanguageReference#36-类型别名)。
 
 ## 编译与工具链
 
@@ -100,6 +126,10 @@ test.mio:3:9: error: expected ';', got 'IDENT'
 
 `--release` 隐含 `-O2` 并启用目标文件缓存（源文件未修改时跳过编译，输出 `[cache] using cached object file ...`）。
 
+### `-D VERSION=abc` 为什么值是 0？
+
+宏的值是整数，`-D 名称=值` 中的值按整数解析（`atoi`），非数字内容会得到 0。源文件里定义带值的宏不用等号，而是用空格分隔：`@macro VERSION 20260928`（写 `@macro VERSION=20260928` 只会得到值 1）。
+
 ### `import "stdio"` 和 `import stdio` 有什么区别？
 
 带引号的是**文件导入**：`import "stdio";` 在当前文件所在目录与 `-I` 路径中查找 `stdio.mio` 并编译其内容
@@ -121,14 +151,14 @@ import std;     # 之后可用 unqualified 名称引用 std 命名空间中的�
 
 ### 标准库在哪个文件里？
 
-`include/` 目录：`stdio.mio`、`string.mio`、`stdlib.mio`、`math.mio`、`clib.mio`、`std.mio`。`import "std";` 会导入全部基础声明（stdio、string、stdlib、clib）并引入命名空间 `std`。
+`include/` 目录：`stdio.mio`、`string.mio`、`stdlib.mio`、`math.mio`、`clib.mio`、`std.mio`、`stl.mio`。`import "std";` 会导入全部基础声明（stdio、string、stdlib、clib）并引入命名空间 `std`；`import "stl";` 引入命名空间 `stl`（容器与算法扩展）。
 
 > [!NOTE]
 > `std` 包含一部分数学函数（`std::sin` 等）
 
 ### 算法函数为什么都用"指针 + 长度"而不是容器？
 
-`std::sort(ptr, n)` 等算法以 `*T` + `u64` 为参数，适用于任何连续内存（栈数组、`malloc` 内存、`vector` 的缓冲区），不需要容器类型。对数组取首元素地址即可使用：`std::sort(&arr[0], 5)`。注意这些算法是模板函数，当前版本模板调用尚不可用，参见下文"已知限制"。
+`std::sort(ptr, n)` 等算法以 `*T` + `u64` 为参数，适用于任何连续内存（栈数组、`malloc` 内存、`vector` 的缓冲区），不需要容器类型。对数组取首元素地址即可使用：`std::sort(&arr[0], 5)`，模板参数会由实参自动推导。
 
 ## 错误与疑难
 
@@ -137,42 +167,43 @@ import std;     # 之后可用 unqualified 名称引用 std 命名空间中的�
 
 `override` 必须对应基类中存在的 `virtual` 方法（方法名与签名一致）。检查：基类方法是否声明了 `virtual`、子类方法名或参数是否与基类完全一致。
 
-## 已知 BOOM（2026-08）😭😭
+## 已修复（近期版本）
+
+以下问题已经修复，遇到旧文档描述时以本页为准：
+
+- 模板调用与模板类实例化（`std::sort`、`vector$T$` 等，现可正常使用）
+- 子类方法内不能读写基类字段
+- 类内 `static` 方法导致编译器崩溃（退出码 139）
+
+## 已知 BOOM（2026-09）😭😭
 
 以下是当前编译器已知的问题与限制，后续版本会逐步修复。😭😭😭😭😭😭😭😭😭😭
 
-### 模板调用与模板类实例化不可用
+### 新特性（函数指针、typename 别名）还在测试
 
-模板**定义**可以正常编译，但模板**调用**与模板**实例化**似乎并不稳定。
+函数指针、`typename` 类型别名是 3.7.36 新加入的特性，边界情况可能不稳定。若遇到 `system error:` 开头的编译器内部报错，欢迎到 [Issues](https://github.com/mioLanguage/mio/issues) 反馈。
 
-- 模板函数（`math::max`、`std::sort`、`std::vector` 等）当前不能调用
-- 模板类（`vector`、`optional`、`Map`、`SharedPtr` 等）不能实例化
-- 非模板类不受影响：`std::string`、`std::Range` 可用。
+### 在假分支里嵌套条件编译
 
-### 子类不能直接访问基类成员
-
-继承字段与基类方法在子类中不可见（编译报错 `field 'xxx' not found`）。可用的模式：
+`@if` 条件不成立的分支中如果又写了 `@if`，且内层条件成立，内层块的内容仍会被编译：
 
 ```mio
-class Animal {
-public:
-    name: *char;
-
-    Animal(n: *char) {
-        this.name = n;
-    }
-};
-
-class Cat(Animal:public) {
-public:
-    Cat(name: *char): Animal(name) {}   # 调用基类构造函数可以
-    void meow() {}                      # 子类自己的方法可以
-};
+@if UNDEFINED
+    @if 1
+    printf("本该被跳过，却仍会编译\n");
+    @end
+@end
 ```
 
-### 类内 `static` 方法会导致编译器崩溃
+需要嵌套时请改写为单个表达式（如 `@if A && B`）。
 
-在类内部声明 `static` 方法会使编译器段错误崩溃（退出码 139）。顶层 `static` 函数不受影响。请勿在类内使用 `static`。
+### windows 模块（不推荐现在使用）
+
+`windows.mio` 是 `windows.h` 的 mio 翻译版（约 29 万行），目前仍在测试，尚不能正常编译使用。请勿在产品代码中导入它。
+
+### stl 库部分容器有问题
+
+`stl` 是新增的扩展库，部分容器仍不可用。
 
 ### 类型推导只支持字面量
 

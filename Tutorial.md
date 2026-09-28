@@ -398,6 +398,78 @@ i32 main() {
 }
 ```
 
+### 5.7 函数指针
+
+函数类型写成 `(参数类型,...)返回类型`，例如 `(i32,i32)i32`。函数名本身就是这种类型的值，可以存到变量里、当参数传、也可以从函数返回：
+
+```mio
+import "stdio";
+
+i32 add(a: i32, b: i32) {
+    return a + b;
+}
+i32 sub(a: i32, b: i32) {
+    return a - b;
+}
+
+# 返回类型写在参数列表前，这就是"返回函数指针的函数"
+(i32,i32)i32 pick(which: i32) {
+    if (which == 0) {
+        return add;
+    }
+    return sub;
+}
+
+# 函数指针作为参数
+void apply(f: (i32,i32)i32, a: i32, b: i32) {
+    printf("%d\n", f(a, b));
+}
+
+i32 main() {
+    var f: (i32,i32)i32 = add;
+    printf("%d\n", f(3, 4));     # 7（add），直接调用即可，不需要 *f
+    f = sub;                     # 换一个函数
+    printf("%d\n", f(10, 3));    # 7（sub）
+
+    var g: (i32,i32)i32 = pick(0);
+    apply(g, 1, 2);              # 3
+    return 0;
+}
+```
+
+要点：
+
+- 变量、函数参数、函数返回类型、类字段都可以用函数类型
+- 赋值时两侧类型必须完全一致（参数个数、类型、返回类型都相同）
+- 可以用 `if (f == 0)` 判断函数指针是否为空
+- 函数类型不能再用 `*`、`&` 修饰，也不能作为数组元素
+
+### 5.8 类型别名 typename
+
+`typename 别名 = 类型;` 给类型起别名（相当于 C++ 的 `typedef`），别名和原类型完全等价：
+
+```mio
+import "stdio";
+
+typename Byte = u8;
+typename BinOp = (i32,i32)i32;   # 函数类型也能起别名
+typename IntArr = i32[8];
+
+i32 add(a: i32, b: i32) {
+    return a + b;
+}
+
+i32 main() {
+    var b: Byte = 200;
+    var arr: IntArr = {1, 2, 3, 4, 5, 6, 7, 8};
+    var op: BinOp = add;
+    printf("%d %d\n", i32(b), op(arr[0], arr[1]));   # 200 3
+    return 0;
+}
+```
+
+别名可以写在文件顶层、命名空间里、类里（用 `类名::别名` 引用），也可以写在函数里；写在函数里的别名同样对整个文件有效。同一文件里可以先使用后定义。
+
 ## 6. 类型转换与 sizeof
 
 ### 6.1 显式转换
@@ -719,6 +791,33 @@ i32 main() {
 }
 ```
 
+类里还可以定义 `operator()`（这样的对象可以像函数一样调用，标准库 `stl` 的 `less`、`greater` 就是这样）。
+
+### 10.1 字面量运算符
+
+字面量运算符为字面量定义自定义后缀，写法是 `返回类型 operator""后缀(参数)`：
+
+```mio
+import "stdio";
+
+u64 operator""km(x: u64) {      # 整数后缀，参数是 u64
+    return x * 1000;
+}
+
+f64 operator""deg(x: f64) {     # 浮点后缀，参数是 f64
+    return x * 3.141592653589793 / 180.0;
+}
+
+i32 main() {
+    var d: u64 = 5km;             # 5000
+    var a: f64 = 90.0deg;         # 1.570796...
+    printf("%llu %f\n", d, a);
+    return 0;
+}
+```
+
+后缀必须紧跟字面量书写（`5km`、`90.0deg`）。运算符只能有一个参数，类型必须是 `u64`（整数）、`f64`（浮点）、`char`（字符）或 `*char`（字符串）之一；表达式的类型就是这个运算符的返回类型。
+
 ## 11. 模板
 
 > [!WARNING]
@@ -824,32 +923,31 @@ i32 main() {
 
 ### 13.1 定义宏
 
-`@macro 名称;` 定义一个宏。宏有一个 64 位值：
+`@macro 名称` 定义一个宏，值是 1；`@macro 名称 值` 定义一个带整数值的宏（名称与值之间用空格分隔）：
 
 ```mio
-@macro DEBUG;
-@macro VERSION=1;
+@macro DEBUG
+@macro VERSION 20260928
 ```
 
-命令行 `-D DEBUG[=x]` 的效果与在文件顶部写 `@macro DEBUG;` 相同。
+值必须是十进制数字。命令行 `-D DEBUG` / `-D VERSION=20260928` 的效果与在文件顶部写 `@macro` 相同。
 
 ### 13.2 条件编译
 
-`@if`、`@elif`、`@else`、`@end` 根据宏是否定义决定哪些代码参与编译，可以在任何地方，由词法分析处理：
+`@if`、`@elif`、`@else`、`@end` 根据宏的取值决定哪些代码参与编译，可以在任何地方出现，由词法分析处理：
 
 ```mio
 import "stdio";
 
-@macro DEBUG;
+@macro DEBUG
+@macro VERSION 20260928
 
 i32 main() {
     @if DEBUG
         printf("DEBUG\n");
-    @elif RELEASE
-        printf("RELEASE\n");
-    @elif VERSION<20260924
-		printf("OLD\n");
-	@elif VERSION>=20260924
+    @elif VERSION < 20260101
+        printf("OLD\n");
+    @elif VERSION >= 20260101
         printf("NEW\n");
     @else
         printf("UNKNOWN\n");
@@ -858,7 +956,11 @@ i32 main() {
 }
 ```
 
-支持 `@if !NAME` 的取反形式。条件编译在词法分析之后、正式解析之前处理，因此被跳过分支中的语法错误不会报出。
+`@if` 后面是一个整数表达式：可以写整数、宏名（未定义的宏按 0 计算）、`+ - * /`、比较、`&& || !` 和括号。所以 `@if !NAME` 表示"NAME 未定义或值为 0"，`@if VERSION >= 20260101` 可以直接比较版本号。
+
+编译器还预定义了一批系统宏，可以直接使用：`__MIO__`、`__MIO_VERSION__`（当前为 307）、`_WIN32`、`_WIN64`、`__linux__`、`__APPLE__`、`__LP64__`、`__x86_64__`、`__aarch64__` 等架构宏，以及 `__MIO_RELEASE__` / `__MIO_DEBUG__`（由 `--release` 决定）。
+
+条件编译在词法分析之后、正式解析之前处理，因此被跳过分支中的语法错误不会报出。注意：当前版本不要在条件为假的分支中嵌套 `@if`，内层块的内容仍可能被编译（见[常见问题](FAQ)）。
 
 ### 13.3 防止重复引入
 
@@ -866,7 +968,7 @@ i32 main() {
 
 ```mio
 @if !STDIO
-@macro STDIO;
+@macro STDIO
 # ... 声明
 @end
 ```
@@ -915,20 +1017,29 @@ import "std";
 
 i32 main() {
     var arr: i32[5] = {5, 3, 4, 1, 2};
-    # 用冒泡排序（std::sort 是模板，当前版本实例化暂不可用）
-    for (var i: i32 = 0; i < 5; i = i + 1) {
-        for (var j: i32 = 0; j < 4 - i; j = j + 1) {
-            if (arr[j] > arr[j + 1]) {
-                var t: i32 = arr[j];
-                arr[j] = arr[j + 1];
-                arr[j + 1] = t;
-            }
-        }
-    }
+    std::sort(&arr[0], 5);       # 模板按实参推导出 T = i32
     for (var k: i32 = 0; k < 5; k = k + 1) {
-        printf("%d ", arr[k]);    # 1 2 3 4 5
+        printf("%d ", arr[k]);   # 1 2 3 4 5
     }
     printf("\n");
+    return 0;
+}
+```
+
+### 14.4 stl — 容器与算法扩展库
+
+`import "stl"` 提供命名空间 `stl`，里面有 `pair`、`Deque`、`PriorityQueue`、`BitSet`、`DSU`、`StringView` 等容器与字符串工具（`HashSet`、`HashMap` 目前还在完善中）：
+
+```mio
+import "stl";
+
+i32 main() {
+    var d: stl::Deque$i32$ = stl::Deque$i32$();
+    d.push_back(1);
+    d.push_back(2);
+    var q: stl::PriorityQueue$i32$ = stl::PriorityQueue$i32$();
+    q.push(5);
+    printf("%d %d %llu\n", d.front(), q.top(), u64(d.size()));   # 1 5 2
     return 0;
 }
 ```
