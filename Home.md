@@ -7,6 +7,7 @@ mio 是一种编译型系统编程语言，基于 LLVM 后端生成原生可执�
 - [语言简介](Introduction) — mio 的定位、设计目标与核心特性
 - [教程](Tutorial) — 面向初学者的循序渐进指南
 - [使用文档](Usage) — 安装、编译、命令行选项
+- [Carico 使用指南](Carico) — 管理依赖、lock 文件、包命令与镜像
 
 ## 参考
 
@@ -16,5 +17,6 @@ mio 是一种编译型系统编程语言，基于 LLVM 后端生成原生可执�
 ## 社区与开发
 
 - [开发文档](Development) — 编译器内部实现、贡献指南
+- [贡献指南](Contributing) — 参与 mio 开发或向默认包注册表提交包
 - [常见问题](FAQ) — 常见问题的解答
 - [GitHub 仓库](https://github.com/mioLanguage/mio)

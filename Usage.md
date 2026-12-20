@@ -13,13 +13,13 @@
 
 ### 从源代码编译
 
-**环境要求：** C++17 兼容编译器（GCC / Clang / MSVC），LLVM 22.1.x
+**环境要求：** C++17 兼容编译器（GCC / Clang / MSVC）、LLVM 22（含 LLD），以及构建所需的 zlib、zstd 和 libxml2 开发库。
 
 ```bash
-g++ -std=c++17 -o mioc src/main.cpp -lLLVM
+bash mioc/build.sh
 ```
 
-Windows 下也可以使用 `src/build.ps1` 脚本构建。
+Windows 下可以在仓库根目录运行 `.\mioc\build.ps1`。构建产物写入 `bin/mioc`（Windows 为 `bin/mioc.exe`）。
 
 ## 命令行选项
 

@@ -179,7 +179,7 @@ i32 main() {
 | 宏 | 说明 |
 |----|------|
 | `__MIO__` | 恒为 1 |
-| `__MIO_VERSION__` | 编译器版本号，当前为 `307`（对应 3.7）|
+| `__MIO_VERSION__` | 编译器版本号，当前为 `30802` |
 | `_WIN32` / `_WIN64` | Windows 平台 / 64 位 Windows |
 | `__linux__` | Linux 平台 |
 | `__APPLE__` | macOS 平台 |

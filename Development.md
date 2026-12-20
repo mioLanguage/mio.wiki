@@ -8,7 +8,7 @@
 
 ```
 mio/
-├── src/
+├── mioc/               # 编译器实现
 │   ├── token.hpp       # 词法单元定义
 │   ├── lexer.hpp       # 词法分析器
 │   ├── types.hpp       # 类型系统
@@ -19,7 +19,7 @@ mio/
 │   ├── main.cpp        # 编译器入口（命令行解析）
 │   ├── build.sh        # Linux/macOS 构建脚本
 │   ├── build.ps1       # Windows 构建脚本
-│   └── bundle_crt.ps1  # Windows CRT 库打包脚本
+├── carico/             # Mio 包管理器
 ├── include/            # 标准库头文件
 │   ├── stdio.mio
 │   ├── string.mio
@@ -29,7 +29,7 @@ mio/
 │   ├── std.mio
 │   ├── stl.mio         # 容器与算法扩展库（命名空间 stl）
 │   └── windows.mio     # windows.h 的 mio 翻译（实验性）
-└── lib/                # 预编译库（发布时随编译器分发）
+└── lib/                # 编译器运行库
     └── windows/
         └── *.lib
 ```
@@ -268,32 +268,22 @@ class MioType {
 
 ### Linux/macOS
 
-```bash
-g++ -std=c++17 -o mioc src/main.cpp -lLLVM
-```
-
-或使用 `src/build.sh`。
+在仓库根目录运行 `bash mioc/build.sh`。Linux/macOS 脚本会优先使用 `LLVM_DIR`，否则查找仓库内及常见系统目录中的 LLVM（包括 LLVM 22 至 18），并将编译器写入 `bin/mioc`。
 
 ### Windows
 
 ```powershell
 # 使用 build.ps1
-.\src\build.ps1
-
-# 打包 CRT 库（发布分发时使用）
-.\src\bundle_crt.ps1
+.\mioc\build.ps1
 ```
 
 ### 依赖
 
 - C++17 兼容编译器
-- LLVM 22.1.x（含 LLD）
-- Windows 构建需要 MSVC 运行时库（Powered by`bundle_crt.ps1`）
+- 与构建脚本兼容的 LLVM 开发文件及 LLD 库
+- zlib 和 zstd 开发库
+- Windows 构建需要 LLVM/LLD 开发文件；如未使用脚本默认路径，请设置 `LLVM_DIR`。ARM64 目标还需要相应的 MSVC 与 Windows SDK 工具链。
 
 ## 贡献指南
 
-1. 遵循现有代码风格：Tab 缩进（即无空格）、紧凑格式
-2. 修改后编译并运行测试用例验证
-3. 确保跨平台兼容性（Windows / Linux / macOS）
-4. 涉及语法或行为变更时，请同步更新本 Wiki 的[语言参考](LanguageReference)与[教程](Tutorial)
-5. *推荐提交前在 [Releases](https://github.com/mioLanguage/mio/releases) 对应的版本号下说明变更。
+项目贡献流程、测试建议和向默认包注册表发布包的步骤，请参阅[贡献指南](Contributing)。
